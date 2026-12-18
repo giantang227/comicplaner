@@ -991,7 +991,16 @@
         window.onload = function () {
             calculatePaper();
             ensurePagesExist(totalStoryPages);
+
+            // Register Service Worker for standalone PWA install
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('./sw.js').catch((err) => {
+                    console.warn('Service worker registration failed:', err);
+                });
+            }
         };
     </script>
 </body>
 </html>
+```tml>
+```

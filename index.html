@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#4f46e5">
+    <title>Comic Planner</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons for crisp UI icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: pan-y; /* Allow vertical scrolling on body, restrict on canvas */
+        }
+        /* Custom scrollbar for a cleaner look */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+        /* Comic panel canvas touch handling */
+        .drawing-canvas {
+            touch-action: none;
+            cursor: crosshair;
+        }
+        .writing-area {
+            resize: none;
+        }
+        /* Subtle comic book halftone pattern background */
+        .bg-halftone {
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 16px 16px;
+        }
+        /* Fullscreen Comic Mode */
+        .comic-fullscreen {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background: #0f172a;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 64px 12px 140px 12px;
+            margin: 0 !important;
+            gap: 0 !important;
+            overflow: hidden;
+        }
+        .comic-fullscreen #comic-page-frame-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            margin: 0 !important;
+        }
+        .comic-fullscreen #comic-page-frame {
+            height: 100%;
+            width: auto;
+            max-width: 100%;
+            aspect-ratio: 148 / 210;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+        }
+        .comic-fullscreen #panel-grid {
+            flex: 1;
+            min-height: 0;
+            aspect-ratio: auto;
+        }
+        .comic-fullscreen #planner-toolbar {
+            position: fixed;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: calc(100% - 24px);
+            max-width: 480px;
+            z-index: 60;
+            margin: 0 !important;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 20px 35px rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+        }
+        /* Hide duplicated page nav & fullscreen button in bottom toolbar during fullscreen */
+        .comic-fullscreen #toolbar-page-nav,
+        .comic-fullscreen #btn-fullscreen {
+            display: none !important;
+        }
+        .comic-fullscreen #toolbar-row-1 {
+            justify-content: center;
+        }
+        .comic-fullscreen #planner-bottom-actions {
+            display: none;
+        }
+        .comic-fullscreen #floating-fs-bar {
+            display: flex;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                    <i class="ph-bold ph-book-open-text text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-lg leading-tight tracking-tight text-slate-900">Comic Planner</h1>
+                    <p class="text-xs text-slate-500 font-medium">A5 Booklet Calc & 2×3 Storyboard</p>
+                </div>
+            </div>
+            <!-- Tab Switcher (Visible on mobile/desktop to jump quickly) -->
+            <div class="flex bg-slate-100 p-1 rounded-xl">
+                <button id="tab-calc-btn" onclick="switchView('calc')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-indigo-600 shadow-sm">
+                    1. Paper Calc
+                </button>
+                <button id="tab-plan-btn" onclick="switchView('plan')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900">
+                    2. Grid Planner
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 w-full max-w-4xl mx-auto p-4 sm:p-6 bg-halftone">
+
+        <!-- VIEW 1: Paper Calculator -->
+        <section id="view-calc" class="space-y-6 transition-opacity duration-200">
+            <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+                <div class="flex items-start justify-between mb-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-900">A5 Paper Calculator</h2>
+                        <p class="text-sm text-slate-500 mt-1">
+                            Each physical <strong>A4 sheet</strong> folded in half creates <strong>4 A5 pages</strong>. Enter your interior story pages below (covers are added automatically).
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Input Controls -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 mb-6">
+                    <label for="story-pages-input" class="block text-sm font-semibold text-slate-700 mb-2">
+                        Interior Story Pages (excluding covers)
+                    </label>
+                    <div class="flex items-center gap-3">
+                        <button onclick="adjustPages(-1)" class="w-12 h-12 rounded-xl bg-white border border-slate-300 flex items-center justify-center text-xl font-bold text-slate-700 hover:bg-slate-100 active:scale-95 transition">
+                            <i class="ph-bold ph-minus"></i>
+                        </button>
+                        <input id="story-pages-input" type="number" min="1" max="200" value="12" oninput="calculatePaper()"
+                               class="flex-1 h-12 text-center text-2xl font-extrabold text-indigo-600 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+                        <button onclick="adjustPages(1)" class="w-12 h-12 rounded-xl bg-white border border-slate-300 flex items-center justify-center text-xl font-bold text-slate-700 hover:bg-slate-100 active:scale-95 transition">
+                            <i class="ph-bold ph-plus"></i>
+                        </button>
+                    </div>
+                    <!-- Quick presets -->
+                    <div class="flex flex-wrap gap-2 mt-3">
+                        <span class="text-xs font-medium text-slate-500 self-center mr-1">Quick set:</span>
+                        <button onclick="setPages(8)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">8 pgs</button>
+                        <button onclick="setPages(12)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">12 pgs</button>
+                        <button onclick="setPages(16)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">16 pgs</button>
+                        <button onclick="setPages(20)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">20 pgs</button>
+                        <button onclick="setPages(24)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">24 pgs</button>
+                    </div>
+                </div>
+
+                <!-- Results Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                    <!-- Main Stat: A4 Sheets -->
+                    <div class="bg-indigo-600 text-white rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+                        <div class="flex items-center justify-between text-indigo-100 text-xs font-semibold uppercase tracking-wider">
+                            <span>A4 Sheets Needed</span>
+                            <i class="ph-bold ph-files text-lg"></i>
+                        </div>
+                        <div class="mt-2">
+                            <span id="res-sheets" class="text-4xl font-extrabold">4</span>
+                            <span class="text-indigo-200 text-sm ml-1">sheets</span>
+                        </div>
+                        <p id="res-sheets-fraction" class="text-xs text-indigo-100 mt-1 font-medium">Exact: 4 sheets (folded & stapled)</p>
+                    </div>
+
+                    <!-- Stat: Total Printed Pages -->
+                    <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+                        <div class="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
+                            <span>Total Booklet Pages</span>
+                            <i class="ph-bold ph-book-open text-lg text-slate-400"></i>
+                        </div>
+                        <div class="mt-2">
+                            <span id="res-total-pages" class="text-3xl font-extrabold text-slate-900">16</span>
+                            <span class="text-slate-500 text-sm ml-1">A5 pages</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1"><span id="res-story-echo">12</span> story + 4 cover pages</p>
+                    </div>
+
+                    <!-- Stat: Blank/Extra Pages -->
+                    <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+                        <div class="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
+                            <span>Extra / Blank Pages</span>
+                            <i class="ph-bold ph-note-blank text-lg text-slate-400"></i>
+                        </div>
+                        <div class="mt-2">
+                            <span id="res-blank-pages" class="text-3xl font-extrabold text-slate-900">0</span>
+                            <span class="text-slate-500 text-sm ml-1">pages</span>
+                        </div>
+                        <p id="res-blank-note" class="text-xs text-emerald-600 font-medium mt-1">Perfect multiple of 4!</p>
+                    </div>
+                </div>
+
+                <!-- Breakdown Visual -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="text-xs text-slate-600 space-y-1">
+                        <p><strong class="text-slate-800">Cover breakdown:</strong> 1 Front Cover + 1 Inside Front + 1 Inside Back + 1 Back Cover = <strong>4 A5 pages</strong> (1 A4 sheet).</p>
+                        <p><strong class="text-slate-800">Interior breakdown:</strong> Your <span id="breakdown-story">12</span> story pages require <span id="breakdown-inner-sheets" class="font-bold text-indigo-600">3</span> inner A4 sheets.</p>
+                    </div>
+                    <button onclick="switchView('plan')" class="shrink-0 bg-slate-900 hover:bg-slate-800 text-white font-semibold px-5 py-3 rounded-xl flex items-center justify-center gap-2 transition active:scale-95 shadow-sm">
+                        <span>Start Planning</span>
+                        <i class="ph-bold ph-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 2: 2x3 Comic Grid Planner -->
+        <section id="view-plan" class="hidden space-y-4">
+            
+            <!-- Floating Top Bar (Visible only in Fullscreen) -->
+            <div id="floating-fs-bar" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[60] bg-slate-900/85 backdrop-blur-md text-white px-3 py-1.5 rounded-full shadow-lg border border-white/15 items-center gap-3">
+                <button onclick="changePage(-1)" class="w-8 h-8 rounded-full hover:bg-white/15 flex items-center justify-center transition">
+                    <i class="ph-bold ph-caret-left"></i>
+                </button>
+                <span id="fs-page-label" class="text-xs font-extrabold tracking-wide min-w-[84px] text-center">Front Cover</span>
+                <button onclick="changePage(1)" class="w-8 h-8 rounded-full hover:bg-white/15 flex items-center justify-center transition">
+                    <i class="ph-bold ph-caret-right"></i>
+                </button>
+                <div class="w-px h-4 bg-white/20"></div>
+                <button onclick="toggleFullscreen()" class="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold flex items-center gap-1 transition">
+                    <i class="ph-bold ph-arrows-in"></i> Exit
+                </button>
+            </div>
+
+            <!-- Toolbar -->
+            <div id="planner-toolbar" class="bg-white rounded-2xl p-3 sm:p-4 shadow-sm border border-slate-200 space-y-3">
+                <!-- Row 1: Page Selector & Mode Switcher -->
+                <div id="toolbar-row-1" class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                    <!-- Current Page Navigator -->
+                    <div id="toolbar-page-nav" class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                        <button onclick="changePage(-1)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 hover:text-indigo-600 active:scale-95 transition" title="Previous Page">
+                            <i class="ph-bold ph-caret-left"></i>
+                        </button>
+                        <div class="px-2 text-center min-w-[82px]">
+                            <div id="current-page-sub" class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Cover</div>
+                            <div id="current-page-label" class="text-xs sm:text-sm font-extrabold text-slate-800 leading-none">Front</div>
+                        </div>
+                        <button onclick="changePage(1)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 hover:text-indigo-600 active:scale-95 transition" title="Next Page">
+                            <i class="ph-bold ph-caret-right"></i>
+                        </button>
+                    </div>
+
+                    <!-- Tool Modes + Fullscreen Button -->
+                    <div class="flex items-center gap-1.5">
+                        <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                            <button id="mode-draw" onclick="setToolMode('draw')" class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition bg-white text-indigo-600 shadow-sm">
+                                <i class="ph-bold ph-pencil-simple"></i>
+                                <span>Draw</span>
+                            </button>
+                            <button id="mode-write" onclick="setToolMode('write')" class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition text-slate-600 hover:text-slate-900">
+                                <i class="ph-bold ph-text-t"></i>
+                                <span>Write</span>
+                            </button>
+                            <button id="mode-group" onclick="setToolMode('group')" class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition text-slate-600 hover:text-slate-900">
+                                <i class="ph-bold ph-selection-plus"></i>
+                                <span>Group</span>
+                            </button>
+                        </div>
+                        <button id="btn-fullscreen" onclick="toggleFullscreen()" class="w-9 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center shadow-sm active:scale-95 transition" title="Toggle Fullscreen">
+                            <i id="icon-fullscreen" class="ph-bold ph-arrows-out text-base"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Row 2: Contextual Sub-toolbar -->
+                <div id="subtoolbar-draw" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    <div class="flex items-center gap-2">
+                        <!-- Colors -->
+                        <button onclick="setColor('#0f172a')" class="color-btn w-7 h-7 rounded-full bg-slate-900 ring-2 ring-offset-2 ring-indigo-500 transition"></button>
+                        <button onclick="setColor('#ef4444')" class="color-btn w-7 h-7 rounded-full bg-red-500 border border-slate-200 transition"></button>
+                        <button onclick="setColor('#2563eb')" class="color-btn w-7 h-7 rounded-full bg-blue-600 border border-slate-200 transition"></button>
+                        <button onclick="setColor('#10b981')" class="color-btn w-7 h-7 rounded-full bg-emerald-500 border border-slate-200 transition"></button>
+                        <div class="w-px h-6 bg-slate-200 mx-1"></div>
+                        <!-- Eraser -->
+                        <button id="btn-eraser" onclick="toggleEraser()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 flex items-center gap-1 hover:bg-slate-50">
+                            <i class="ph-bold ph-eraser"></i> Eraser
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <!-- Brush Size -->
+                        <div class="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                            <span>Size</span>
+                            <input id="brush-size" type="range" min="1" max="14" value="3" class="w-16 sm:w-20 accent-indigo-600">
+                        </div>
+                        <!-- Zoom Controls -->
+                        <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
+                            <button onclick="adjustZoom(-0.25)" class="w-6 h-6 rounded bg-white text-slate-700 hover:text-indigo-600 flex items-center justify-center shadow-sm active:scale-95 transition" title="Zoom Out">
+                                <i class="ph-bold ph-magnifying-glass-minus text-xs"></i>
+                            </button>
+                            <button id="zoom-label" onclick="resetZoom()" class="px-1.5 text-[10px] font-bold text-slate-700 hover:text-indigo-600 min-w-[36px] text-center" title="Reset Zoom">100%</button>
+                            <button onclick="adjustZoom(0.25)" class="w-6 h-6 rounded bg-white text-slate-700 hover:text-indigo-600 flex items-center justify-center shadow-sm active:scale-95 transition" title="Zoom In">
+                                <i class="ph-bold ph-magnifying-glass-plus text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="subtoolbar-write" class="hidden pt-2 border-t border-slate-100 text-xs text-slate-500 flex items-center gap-2">
+                    <i class="ph-fill ph-info text-indigo-500 text-base"></i>
+                    <span>Tap any panel to type dialogue, captions, or action descriptions. Your sketch stays visible underneath!</span>
+                </div>
+
+                <div id="subtoolbar-group" class="hidden pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-xs text-slate-600">
+                        Tap panels to select them, then merge into a bigger rectangular panel.
+                    </p>
+                    <div class="flex items-center gap-2">
+                        <button onclick="groupSelectedPanels()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95 transition flex items-center gap-1">
+                            <i class="ph-bold ph-unite"></i> Group Selected
+                        </button>
+                        <button onclick="ungroupSelectedPanels()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-800 hover:bg-slate-300 active:scale-95 transition flex items-center gap-1">
+                            <i class="ph-bold ph-grid-four"></i> Ungroup
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- The Comic Page Canvas (A5 aspect ratio 148:210) -->
+            <div id="comic-page-frame-wrap" class="flex justify-center overflow-auto">
+                <div id="comic-page-frame" class="w-full max-w-[460px] bg-white p-3 sm:p-4 rounded-xl shadow-md border-2 border-slate-800 relative transition-transform duration-150 origin-top">
+                    <!-- Cover Badge (shown on Front/Back Cover) -->
+                    <div id="cover-badge" class="hidden absolute -top-2.5 left-1/2 -translate-x-1/2 bg-indigo-600 text-white text-[10px] font-extrabold uppercase tracking-widest px-3 py-0.5 rounded-full shadow-sm z-40 whitespace-nowrap">
+                        Front Cover
+                    </div>
+                    <!-- 2 Columns by 3 Rows Grid -->
+                    <div id="panel-grid" class="grid grid-cols-2 grid-rows-3 gap-2.5 sm:gap-3 aspect-[148/210] w-full">
+                        <!-- Panels are rendered dynamically by JavaScript -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Actions -->
+            <div id="planner-bottom-actions" class="flex justify-center gap-3 pb-8">
+                <button onclick="clearCurrentPage()" class="px-4 py-2 rounded-xl text-xs font-bold text-red-600 bg-white border border-red-200 hover:bg-red-50 transition flex items-center gap-1.5">
+                    <i class="ph-bold ph-trash"></i> Clear Page
+                </button>
+                <button onclick="resetGridLayout()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 transition flex items-center gap-1.5">
+                    <i class="ph-bold ph-arrows-counter-clockwise"></i> Reset 2×3 Grid
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Custom Toast / Message Box (No alert() used!) -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50 flex items-center gap-2">
+        <i id="toast-icon" class="ph-bold ph-check-circle text-emerald-400 text-base"></i>
+        <span id="toast-msg">Message</span>
+    </div>
+
+    <script>
+        /* =========================================================
+           STATE & INITIALIZATION
+        ========================================================= */
+        let totalStoryPages = 12;
+        let currentPageIndex = 0; // 0 = Front Cover, 1..N = Story Pages, N+1 = Back Cover
+        let currentMode = 'draw'; // 'draw', 'write', 'group'
+        let brushColor = '#0f172a';
+        let isEraser = false;
+        let isFullscreen = false;
+        let zoomLevel = 1;
+        let selectedPanelIds = new Set();
+
+        // Store state for Front Cover, Story Pages, and Back Cover
+        let frontCoverData = { panels: createBlankPagePanel('p_front_cover_blank') };
+        let backCoverData = { panels: createBlankPagePanel('p_back_cover_blank') };
+        let pagesData = [];
+
+        function createBlankPagePanel(id = 'p_cover_blank') {
+            return [{
+                id,
+                r1: 0, c1: 0,
+                r2: 2, c2: 1,
+                text: '',
+                imageData: null
+            }];
+        }
+
+        function getCurrentPageObject() {
+            if (currentPageIndex === 0) return frontCoverData;
+            if (currentPageIndex === totalStoryPages + 1) return backCoverData;
+            return pagesData[currentPageIndex - 1];
+        }
+
+        function getCurrentPageLabels() {
+            if (currentPageIndex === 0) {
+                return { sub: 'Cover', label: 'Front Cover', badge: 'Front Cover' };
+            }
+            if (currentPageIndex === totalStoryPages + 1) {
+                return { sub: 'Cover', label: 'Back Cover', badge: 'Back Cover' };
+            }
+            return { sub: 'Story Page', label: `${currentPageIndex} / ${totalStoryPages}`, badge: '' };
+        }
+
+        function createDefaultPanels() {
+            const panels = [];
+            let idCounter = 1;
+            for (let r = 0; r < 3; r++) {
+                for (let c = 0; c < 2; c++) {
+                    panels.push({
+                        id: 'p_' + (idCounter++),
+                        r1: r, c1: c,
+                        r2: r, c2: c,
+                        text: '',
+                        imageData: null
+                    });
+                }
+            }
+            return panels;
+        }
+
+        function ensurePagesExist(count) {
+            while (pagesData.length < count) {
+                pagesData.push({ panels: createDefaultPanels() });
+            }
+        }
+
+        /* =========================================================
+           UI NOTIFICATIONS (Toast instead of alert)
+        ========================================================= */
+        let toastTimeout;
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-msg');
+            const toastIcon = document.getElementById('toast-icon');
+            toastMsg.textContent = msg;
+            toastIcon.className = isError 
+                ? 'ph-bold ph-warning-circle text-amber-400 text-base' 
+                : 'ph-bold ph-check-circle text-emerald-400 text-base';
+            toast.classList.remove('opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2400);
+        }
+
+        /* =========================================================
+           VIEW 1: PAPER CALCULATOR LOGIC
+        ========================================================= */
+        function switchView(view) {
+            const calcView = document.getElementById('view-calc');
+            const planView = document.getElementById('view-plan');
+            const calcBtn = document.getElementById('tab-calc-btn');
+            const planBtn = document.getElementById('tab-plan-btn');
+
+            if (view === 'calc') {
+                calcView.classList.remove('hidden');
+                planView.classList.add('hidden');
+                calcBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-indigo-600 shadow-sm';
+                planBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900';
+            } else {
+                calcView.classList.add('hidden');
+                planView.classList.remove('hidden');
+                planBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-indigo-600 shadow-sm';
+                calcBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900';
+                ensurePagesExist(totalStoryPages);
+                if (currentPageIndex > totalStoryPages + 1) currentPageIndex = totalStoryPages + 1;
+                renderCurrentPage();
+            }
+        }
+
+        function adjustPages(delta) {
+            const input = document.getElementById('story-pages-input');
+            let val = parseInt(input.value, 10) || 1;
+            val = Math.max(1, Math.min(200, val + delta));
+            input.value = val;
+            calculatePaper();
+        }
+
+        function setPages(val) {
+            document.getElementById('story-pages-input').value = val;
+            calculatePaper();
+        }
+
+        function calculatePaper() {
+            const input = document.getElementById('story-pages-input');
+            let storyPages = parseInt(input.value, 10);
+            if (isNaN(storyPages) || storyPages < 1) storyPages = 1;
+            totalStoryPages = storyPages;
+
+            // Covers count as 4 A5 pages (Front, Inside Front, Inside Back, Back = 1 A4 sheet)
+            const coverPages = 4;
+            const rawTotal = storyPages + coverPages;
+
+            // Saddle-stitched booklets MUST be a multiple of 4 A5 pages per A4 sheet
+            const sheetsNeeded = Math.ceil(rawTotal / 4);
+            const actualTotalPages = sheetsNeeded * 4;
+            const blankPages = actualTotalPages - rawTotal;
+            const innerSheets = sheetsNeeded - 1;
+
+            // Format exact A4 sheets as a mixed fraction (since 1 A4 sheet = 4 A5 pages)
+            function formatQuarterFraction(pages) {
+                const whole = Math.floor(pages / 4);
+                const rem = pages % 4;
+                const fracMap = { 0: '', 1: '1/4', 2: '1/2', 3: '3/4' };
+                if (whole === 0) return fracMap[rem];
+                return rem === 0 ? `${whole}` : `${whole} ${fracMap[rem]}`;
+            }
+
+            const exactTotalFraction = formatQuarterFraction(rawTotal);
+            const exactInnerFraction = formatQuarterFraction(storyPages);
+
+            document.getElementById('res-sheets').textContent = sheetsNeeded;
+            document.getElementById('res-sheets-fraction').textContent = blankPages === 0
+                ? `Exact: ${exactTotalFraction} sheets (folded & stapled)`
+                : `Exact: ${exactTotalFraction} sheets (round up to ${sheetsNeeded})`;
+            document.getElementById('res-total-pages').textContent = actualTotalPages;
+            document.getElementById('res-story-echo').textContent = storyPages;
+            document.getElementById('res-blank-pages').textContent = blankPages;
+            document.getElementById('breakdown-story').textContent = storyPages;
+            document.getElementById('breakdown-inner-sheets').textContent =
+                (storyPages % 4 === 0) ? `${innerSheets}` : `${exactInnerFraction} (use ${innerSheets})`;
+
+            const blankNote = document.getElementById('res-blank-note');
+            if (blankPages === 0) {
+                blankNote.textContent = 'Perfect multiple of 4!';
+                blankNote.className = 'text-xs text-emerald-600 font-medium mt-1';
+            } else {
+                blankNote.textContent = `Add ${blankPages} blank/bonus page${blankPages > 1 ? 's' : ''}`;
+                blankNote.className = 'text-xs text-amber-600 font-medium mt-1';
+            }
+        }
+
+        /* =========================================================
+           VIEW 2: TOOLBAR & MODES
+        ========================================================= */
+        function setToolMode(mode) {
+            currentMode = mode;
+            selectedPanelIds.clear();
+
+            // Update main mode buttons
+            ['draw', 'write', 'group'].forEach(m => {
+                const btn = document.getElementById('mode-' + m);
+                const sub = document.getElementById('subtoolbar-' + m);
+                if (m === mode) {
+                    btn.className = 'px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition bg-white text-indigo-600 shadow-sm';
+                    sub.classList.remove('hidden');
+                } else {
+                    btn.className = 'px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition text-slate-600 hover:text-slate-900';
+                    sub.classList.add('hidden');
+                }
+            });
+
+            renderCurrentPage();
+        }
+
+        function setColor(hex) {
+            brushColor = hex;
+            isEraser = false;
+            updateEraserUI();
+            document.querySelectorAll('.color-btn').forEach(btn => {
+                btn.classList.remove('ring-2', 'ring-offset-2', 'ring-indigo-500');
+                if (btn.style.backgroundColor && btn.getAttribute('onclick').includes(hex)) {
+                    btn.classList.add('ring-2', 'ring-offset-2', 'ring-indigo-500');
+                }
+            });
+        }
+
+        function toggleEraser() {
+            isEraser = !isEraser;
+            updateEraserUI();
+        }
+
+        function updateEraserUI() {
+            const btn = document.getElementById('btn-eraser');
+            if (isEraser) {
+                btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-indigo-500 bg-indigo-50 text-indigo-700 flex items-center gap-1';
+            } else {
+                btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 flex items-center gap-1 hover:bg-slate-50';
+            }
+        }
+
+        function changePage(delta) {
+            saveCurrentCanvases();
+            const next = currentPageIndex + delta;
+            if (next >= 0 && next <= totalStoryPages + 1) {
+                currentPageIndex = next;
+                selectedPanelIds.clear();
+                renderCurrentPage();
+            }
+        }
+
+        function toggleFullscreen() {
+            const viewPlan = document.getElementById('view-plan');
+            const icon = document.getElementById('icon-fullscreen');
+            saveCurrentCanvases();
+            isFullscreen = !isFullscreen;
+            if (isFullscreen) {
+                viewPlan.classList.add('comic-fullscreen');
+                icon.className = 'ph-bold ph-arrows-in text-base';
+                document.body.style.overflow = 'hidden';
+            } else {
+                viewPlan.classList.remove('comic-fullscreen');
+                icon.className = 'ph-bold ph-arrows-out text-base';
+                document.body.style.overflow = '';
+            }
+            applyZoom();
+            setTimeout(() => renderCurrentPage(), 50);
+        }
+
+        function adjustZoom(delta) {
+            zoomLevel = Math.max(0.5, Math.min(2.5, Math.round((zoomLevel + delta) * 100) / 100));
+            applyZoom();
+        }
+
+        function resetZoom() {
+            zoomLevel = 1;
+            applyZoom();
+        }
+
+        function applyZoom() {
+            const frame = document.getElementById('comic-page-frame');
+            const label = document.getElementById('zoom-label');
+            if (frame) {
+                frame.style.transform = `scale(${zoomLevel})`;
+                frame.style.transformOrigin = isFullscreen ? 'center center' : 'top center';
+            }
+            if (label) {
+                label.textContent = `${Math.round(zoomLevel * 100)}%`;
+            }
+        }
+
+        /* =========================================================
+           GROUPING & UNGROUPING LOGIC
+        ========================================================= */
+        function groupSelectedPanels() {
+            if (selectedPanelIds.size < 2) {
+                showToast('Select at least 2 panels to group.', true);
+                return;
+            }
+            const page = getCurrentPageObject();
+            const selected = page.panels.filter(p => selectedPanelIds.has(p.id));
+
+            // Find bounding box
+            let minR = 3, maxR = -1, minC = 2, maxC = -1;
+            let totalCells = 0;
+            selected.forEach(p => {
+                minR = Math.min(minR, p.r1);
+                maxR = Math.max(maxR, p.r2);
+                minC = Math.min(minC, p.c1);
+                maxC = Math.max(maxC, p.c2);
+                totalCells += (p.r2 - p.r1 + 1) * (p.c2 - p.c1 + 1);
+            });
+
+            const boundingArea = (maxR - minR + 1) * (maxC - minC + 1);
+            if (totalCells !== boundingArea) {
+                showToast('Selected panels must form a solid rectangle!', true);
+                return;
+            }
+
+            // Combine text from merged panels
+            const combinedText = selected.map(p => p.text.trim()).filter(Boolean).join('\n');
+            const newPanel = {
+                id: 'p_' + Date.now(),
+                r1: minR, c1: minC,
+                r2: maxR, c2: maxC,
+                text: combinedText,
+                imageData: selected[0].imageData // Keep first panel's sketch if present
+            };
+
+            page.panels = page.panels.filter(p => !selectedPanelIds.has(p.id));
+            page.panels.push(newPanel);
+            selectedPanelIds.clear();
+            renderCurrentPage();
+            showToast('Panels grouped!');
+        }
+
+        function ungroupSelectedPanels() {
+            if (selectedPanelIds.size === 0) {
+                showToast('Select a grouped panel to split it.', true);
+                return;
+            }
+            const page = getCurrentPageObject();
+            let ungroupedCount = 0;
+            const newPanels = [];
+
+            page.panels.forEach(p => {
+                const isGrouped = (p.r2 > p.r1 || p.c2 > p.c1);
+                if (selectedPanelIds.has(p.id) && isGrouped) {
+                    ungroupedCount++;
+                    let first = true;
+                    for (let r = p.r1; r <= p.r2; r++) {
+                        for (let c = p.c1; c <= p.c2; c++) {
+                            newPanels.push({
+                                id: 'p_' + Date.now() + '_' + r + '_' + c,
+                                r1: r, c1: c, r2: r, c2: c,
+                                text: first ? p.text : '',
+                                imageData: null
+                            });
+                            first = false;
+                        }
+                    }
+                } else {
+                    newPanels.push(p);
+                }
+            });
+
+            if (ungroupedCount === 0) {
+                showToast('No grouped panels selected.', true);
+                return;
+            }
+            page.panels = newPanels;
+            selectedPanelIds.clear();
+            renderCurrentPage();
+            showToast('Panel ungrouped!');
+        }
+
+        function clearCurrentPage() {
+            const page = getCurrentPageObject();
+            page.panels.forEach(p => {
+                p.text = '';
+                p.imageData = null;
+            });
+            renderCurrentPage();
+            showToast('Page cleared.');
+        }
+
+        function resetGridLayout() {
+            getCurrentPageObject().panels = createDefaultPanels();
+            selectedPanelIds.clear();
+            renderCurrentPage();
+            showToast('Grid reset to 2×3.');
+        }
+
+        /* =========================================================
+           RENDERING & CANVAS DRAWING
+        ========================================================= */
+        function saveCurrentCanvases() {
+            const canvases = document.querySelectorAll('.drawing-canvas');
+            const page = getCurrentPageObject();
+            if (!page) return;
+            canvases.forEach(canvas => {
+                const pid = canvas.dataset.panelId;
+                const panel = page.panels.find(p => p.id === pid);
+                if (panel) {
+                    panel.imageData = canvas.toDataURL();
+                }
+            });
+        }
+
+        function renderCurrentPage() {
+            const info = getCurrentPageLabels();
+            document.getElementById('current-page-sub').textContent = info.sub;
+            document.getElementById('current-page-label').textContent = info.label;
+            const fsLabel = document.getElementById('fs-page-label');
+            if (fsLabel) fsLabel.textContent = info.label;
+
+            const badge = document.getElementById('cover-badge');
+            if (info.badge) {
+                badge.textContent = info.badge;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            const grid = document.getElementById('panel-grid');
+            grid.innerHTML = '';
+
+            const page = getCurrentPageObject();
+
+            page.panels.forEach(panel => {
+                const isSelected = selectedPanelIds.has(panel.id);
+                const isCoverPage = (currentPageIndex === 0 || currentPageIndex === totalStoryPages + 1);
+                const isBlankSinglePanel = isCoverPage && page.panels.length === 1;
+
+                // Wrapper div positioned in CSS Grid
+                const div = document.createElement('div');
+                div.style.gridRow = `${panel.r1 + 1} / ${panel.r2 + 2}`;
+                div.style.gridColumn = `${panel.c1 + 1} / ${panel.c2 + 2}`;
+                div.className = `relative rounded-md overflow-hidden bg-white transition-all ${
+                    isBlankSinglePanel
+                        ? 'border-0'
+                        : (currentMode === 'group'
+                            ? (isSelected ? 'border-2 border-indigo-600 ring-2 ring-indigo-300 bg-indigo-50/40 cursor-pointer' : 'border-2 border-slate-800 hover:border-indigo-400 cursor-pointer')
+                            : 'border-2 border-slate-900')
+                }`;
+
+                // Canvas layer (for drawing)
+                const canvas = document.createElement('canvas');
+                canvas.className = `drawing-canvas absolute inset-0 w-full h-full z-10 ${currentMode === 'draw' ? 'pointer-events-auto' : 'pointer-events-none'}`;
+                canvas.dataset.panelId = panel.id;
+                div.appendChild(canvas);
+
+                // Textarea layer (for writing notes/dialogue)
+                const textarea = document.createElement('textarea');
+                textarea.className = `writing-area absolute inset-0 w-full h-full p-2 text-xs sm:text-sm font-medium bg-transparent outline-none z-20 ${
+                    currentMode === 'write'
+                        ? 'pointer-events-auto text-slate-900 placeholder:text-slate-400 bg-white/40'
+                        : 'pointer-events-none text-slate-800/80'
+                }`;
+                textarea.placeholder = currentMode === 'write' ? 'Type dialogue or action...' : '';
+                textarea.value = panel.text || '';
+                textarea.addEventListener('input', (e) => {
+                    panel.text = e.target.value;
+                });
+                div.appendChild(textarea);
+
+                // Group mode overlay for tapping to select
+                if (currentMode === 'group') {
+                    const overlay = document.createElement('div');
+                    overlay.className = 'absolute inset-0 z-30 flex items-center justify-center';
+                    if (isSelected) {
+                        overlay.innerHTML = `<div class="bg-indigo-600 text-white rounded-full w-8 h-8 flex items-center justify-center shadow-md"><i class="ph-bold ph-check"></i></div>`;
+                    }
+                    overlay.addEventListener('click', () => {
+                        if (selectedPanelIds.has(panel.id)) {
+                            selectedPanelIds.delete(panel.id);
+                        } else {
+                            selectedPanelIds.add(panel.id);
+                        }
+                        renderCurrentPage();
+                    });
+                    div.appendChild(overlay);
+                }
+
+                grid.appendChild(div);
+
+                // Size canvas to match its rendered container cleanly
+                requestAnimationFrame(() => {
+                    const rect = div.getBoundingClientRect();
+                    canvas.width = Math.max(1, Math.floor(rect.width));
+                    canvas.height = Math.max(1, Math.floor(rect.height));
+                    const ctx = canvas.getContext('2d');
+                    if (panel.imageData) {
+                        const img = new Image();
+                        img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        img.src = panel.imageData;
+                    }
+                    setupDrawingEvents(canvas, panel);
+                });
+            });
+        }
+
+        function setupDrawingEvents(canvas, panel) {
+            const ctx = canvas.getContext('2d');
+            let isDrawing = false;
+            let lastX = 0;
+            let lastY = 0;
+
+            function getPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return {
+                    x: (clientX - rect.left) * (canvas.width / rect.width),
+                    y: (clientY - rect.top) * (canvas.height / rect.height)
+                };
+            }
+
+            function startDraw(e) {
+                if (currentMode !== 'draw') return;
+                if (e.touches && e.touches.length > 1) {
+                    isDrawing = false;
+                    return;
+                }
+                e.preventDefault();
+                isDrawing = true;
+                const pos = getPos(e);
+                lastX = pos.x;
+                lastY = pos.y;
+            }
+
+            function draw(e) {
+                if (!isDrawing || currentMode !== 'draw') return;
+                if (e.touches && e.touches.length > 1) {
+                    isDrawing = false;
+                    return;
+                }
+                e.preventDefault();
+                const pos = getPos(e);
+                const size = document.getElementById('brush-size').value;
+
+                ctx.beginPath();
+                ctx.moveTo(lastX, lastY);
+                ctx.lineTo(pos.x, pos.y);
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.lineWidth = isEraser ? size * 4 : size;
+                ctx.strokeStyle = isEraser ? '#ffffff' : brushColor;
+                ctx.globalCompositeOperation = isEraser ? 'destination-out' : 'source-over';
+                ctx.stroke();
+
+                lastX = pos.x;
+                lastY = pos.y;
+            }
+
+            function endDraw() {
+                if (!isDrawing) return;
+                isDrawing = false;
+                panel.imageData = canvas.toDataURL();
+            }
+
+            // Mouse events
+            canvas.addEventListener('mousedown', startDraw);
+            canvas.addEventListener('mousemove', draw);
+            window.addEventListener('mouseup', endDraw);
+
+            // Touch events for mobile
+            canvas.addEventListener('touchstart', startDraw, { passive: false });
+            canvas.addEventListener('touchmove', draw, { passive: false });
+            window.addEventListener('touchend', endDraw);
+        }
+
+        // Handle window resize cleanly
+        window.addEventListener('resize', () => {
+            if (!document.getElementById('view-plan').classList.contains('hidden')) {
+                saveCurrentCanvases();
+                renderCurrentPage();
+            }
+        });
+
+        // Two-finger pinch-to-zoom on comic page area
+        (function setupPinchZoom() {
+            const wrap = document.getElementById('comic-page-frame-wrap');
+            if (!wrap) return;
+            let initialPinchDist = null;
+            let initialZoom = 1;
+
+            function getTouchDistance(touches) {
+                const dx = touches[0].clientX - touches[1].clientX;
+                const dy = touches[0].clientY - touches[1].clientY;
+                return Math.hypot(dx, dy);
+            }
+
+            wrap.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 2) {
+                    initialPinchDist = getTouchDistance(e.touches);
+                    initialZoom = zoomLevel;
+                }
+            }, { passive: true });
+
+            wrap.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 2 && initialPinchDist) {
+                    e.preventDefault();
+                    const currentDist = getTouchDistance(e.touches);
+                    const scaleFactor = currentDist / initialPinchDist;
+                    zoomLevel = Math.max(0.5, Math.min(2.5, Math.round(initialZoom * scaleFactor * 100) / 100));
+                    applyZoom();
+                }
+            }, { passive: false });
+
+            wrap.addEventListener('touchend', (e) => {
+                if (e.touches.length < 2) {
+                    initialPinchDist = null;
+                }
+            }, { passive: true });
+
+            wrap.addEventListener('touchcancel', () => {
+                initialPinchDist = null;
+            }, { passive: true });
+        })();
+
+        // Initial Run
+        window.onload = function () {
+            calculatePaper();
+            ensurePagesExist(totalStoryPages);
+        };
+    </script>
+</body>
+</html>

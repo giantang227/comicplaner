@@ -175,14 +175,14 @@
                             <i class="ph-bold ph-plus"></i>
                         </button>
                     </div>
-                    <!-- Quick presets -->
+                    <!-- Quick presets (multiples of 4 minus 2 cover pages = no remainder) -->
                     <div class="flex flex-wrap gap-2 mt-3">
                         <span class="text-xs font-medium text-slate-500 self-center mr-1">Quick set:</span>
-                        <button onclick="setPages(8)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">8 pgs</button>
-                        <button onclick="setPages(12)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">12 pgs</button>
-                        <button onclick="setPages(16)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">16 pgs</button>
-                        <button onclick="setPages(20)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">20 pgs</button>
-                        <button onclick="setPages(24)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">24 pgs</button>
+                        <button onclick="setPages(6)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">6 pgs</button>
+                        <button onclick="setPages(10)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">10 pgs</button>
+                        <button onclick="setPages(14)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">14 pgs</button>
+                        <button onclick="setPages(18)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">18 pgs</button>
+                        <button onclick="setPages(22)" class="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:border-indigo-300 text-slate-600">22 pgs</button>
                     </div>
                 </div>
 
@@ -198,7 +198,7 @@
                             <span id="res-sheets" class="text-4xl font-extrabold">4</span>
                             <span class="text-indigo-200 text-sm ml-1">sheets</span>
                         </div>
-                        <p id="res-sheets-fraction" class="text-xs text-indigo-100 mt-1 font-medium">Exact: 4 sheets (folded & stapled)</p>
+                        <p id="res-sheets-fraction" class="text-xs text-indigo-100 mt-1 font-medium">Exact: 3 1/2 sheets (round up to 4)</p>
                     </div>
 
                     <!-- Stat: Total Printed Pages -->
@@ -211,7 +211,7 @@
                             <span id="res-total-pages" class="text-3xl font-extrabold text-slate-900">16</span>
                             <span class="text-slate-500 text-sm ml-1">A5 pages</span>
                         </div>
-                        <p class="text-xs text-slate-500 mt-1"><span id="res-story-echo">12</span> story + 4 cover pages</p>
+                        <p class="text-xs text-slate-500 mt-1"><span id="res-story-echo">12</span> story + 2 cover pages</p>
                     </div>
 
                     <!-- Stat: Blank/Extra Pages -->
@@ -231,7 +231,7 @@
                 <!-- Breakdown Visual -->
                 <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div class="text-xs text-slate-600 space-y-1">
-                        <p><strong class="text-slate-800">Cover breakdown:</strong> 1 Front Cover + 1 Inside Front + 1 Inside Back + 1 Back Cover = <strong>4 A5 pages</strong> (1 A4 sheet).</p>
+                        <p><strong class="text-slate-800">Cover breakdown:</strong> 1 Front Cover + 1 Back Cover = <strong>2 A5 pages</strong> (1/2 A4 sheet).</p>
                         <p><strong class="text-slate-800">Interior breakdown:</strong> Your <span id="breakdown-story">12</span> story pages require <span id="breakdown-inner-sheets" class="font-bold text-indigo-600">3</span> inner A4 sheets.</p>
                     </div>
                     <button onclick="switchView('plan')" class="shrink-0 bg-slate-900 hover:bg-slate-800 text-white font-semibold px-5 py-3 rounded-xl flex items-center justify-center gap-2 transition active:scale-95 shadow-sm">
@@ -516,15 +516,15 @@
             if (isNaN(storyPages) || storyPages < 1) storyPages = 1;
             totalStoryPages = storyPages;
 
-            // Covers count as 4 A5 pages (Front, Inside Front, Inside Back, Back = 1 A4 sheet)
-            const coverPages = 4;
+            // Covers count as 2 A5 pages (Front + Back = 1/2 A4 sheet)
+            const coverPages = 2;
             const rawTotal = storyPages + coverPages;
 
             // Saddle-stitched booklets MUST be a multiple of 4 A5 pages per A4 sheet
             const sheetsNeeded = Math.ceil(rawTotal / 4);
             const actualTotalPages = sheetsNeeded * 4;
             const blankPages = actualTotalPages - rawTotal;
-            const innerSheets = sheetsNeeded - 1;
+            const innerSheets = Math.ceil(storyPages / 4);
 
             // Format exact A4 sheets as a mixed fraction (since 1 A4 sheet = 4 A5 pages)
             function formatQuarterFraction(pages) {

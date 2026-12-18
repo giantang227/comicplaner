@@ -1,7 +1,11 @@
 const CACHE_NAME = 'comic-planner-v1';
+const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
-// Install event: activate immediately
+// Install event: cache core app shell and activate immediately
 self.addEventListener('install', (event) => {
+    event.waitUntil(
+        caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {})
+    );
     self.skipWaiting();
 });
 
@@ -25,7 +29,6 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
         fetch(event.request)
             .then((response) => {
-                // Only cache valid responses
                 if (response && response.status === 200) {
                     const copy = response.clone();
                     caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
